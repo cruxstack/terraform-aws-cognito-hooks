@@ -160,7 +160,7 @@ removed {
 data "buildkit_context" "hooks" {
   count = local.hooks_enabled ? 1 : 0
 
-  path = abspath("${path.module}/assets/hooks")
+  path = "${path.module}/assets/hooks"
 }
 
 # the hooks function (cruxstack/cognito-hooks-go) built at hooks_version,
@@ -169,7 +169,7 @@ data "buildkit_context" "hooks" {
 resource "buildkit_artifact" "hooks" {
   count = local.hooks_enabled ? 1 : 0
 
-  build_context     = abspath("${path.module}/assets/hooks")
+  build_context     = "${path.module}/assets/hooks"
   dockerfile        = "Dockerfile"
   target            = "package"
   artifact_src_path = "/tmp/package.zip"

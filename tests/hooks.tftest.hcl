@@ -62,6 +62,11 @@ run "presignup_only" {
   }
 
   assert {
+    condition     = !startswith(buildkit_artifact.hooks[0].build_context, "/")
+    error_message = "build_context should be relative, so a plan from another checkout path doesn't rebuild"
+  }
+
+  assert {
     condition = alltrue([
       aws_lambda_function.presignup_hook[0].runtime == "provided.al2023",
       aws_lambda_function.presignup_hook[0].handler == "bootstrap",
