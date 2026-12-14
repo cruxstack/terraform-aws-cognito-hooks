@@ -57,6 +57,7 @@ run "presignup_only" {
       terraform_data.presignup_hook_policy[0].input == base64encode(var.presignup_hook_policy_content),
       buildkit_artifact.hooks[0].build_args.POSTCONFIRMATION_POLICY_ENCODED == "",
       buildkit_artifact.hooks[0].build_args.PREAUTHENTICATION_POLICY_ENCODED == "",
+      buildkit_artifact.hooks[0].build_args.DISPOSABLE_EMAIL_DOMAINS_ENCODED == "",
     ])
     error_message = "one arm64 artifact should be built at the pinned version, with only the presignup policy"
   }
@@ -79,6 +80,8 @@ run "presignup_only" {
       aws_lambda_function.presignup_hook[0].environment[0].variables.APP_LOG_LEVEL == "info",
       aws_lambda_function.presignup_hook[0].environment[0].variables.APP_EMAIL_VERIFICATION_ENABLED == "false",
       aws_lambda_function.presignup_hook[0].environment[0].variables.APP_EMAIL_VERIFICATION_FOR_TRIGGER_SOURCES == "PreSignUp_SignUp",
+      aws_lambda_function.presignup_hook[0].environment[0].variables.APP_DISPOSABLE_EMAIL_DOMAINS == "",
+      aws_lambda_function.presignup_hook[0].environment[0].variables.APP_DISPOSABLE_EMAIL_DOMAINS_PATH == "",
       !contains(keys(aws_lambda_function.presignup_hook[0].environment[0].variables), "APP_POSTCONFIRMATION_ENABLED"),
     ])
     error_message = "the presignup environment should follow the cognito-hooks-go v1 contract"
@@ -226,6 +229,114 @@ run "presignup_policy_must_start_with_its_package" {
   }
 
   expect_failures = [terraform_data.presignup_hook_policy]
+}
+
+run "presignup_disposable_email_domains" {
+  command = plan
+
+  variables {
+    hooks_version                                   = "v1.2.0"
+    presignup_hook_enabled                          = true
+    presignup_hook_disposable_email_domains         = ["temp.example.org", "Mail.Example.NET.", "bücher.example"]
+    presignup_hook_disposable_email_domains_content = "# more disposable domains\n\nfile.example.org\r\nxn--bcher-kva.example  # inline comment\n"
+  }
+
+  assert {
+    condition = alltrue([
+      aws_lambda_function.presignup_hook[0].environment[0].variables.APP_DISPOSABLE_EMAIL_DOMAINS == "temp.example.org,Mail.Example.NET.,bücher.example",
+      aws_lambda_function.presignup_hook[0].environment[0].variables.APP_DISPOSABLE_EMAIL_DOMAINS_PATH == "./disposable-email-domains.txt",
+      buildkit_artifact.hooks[0].build_args.DISPOSABLE_EMAIL_DOMAINS_ENCODED == base64encode(var.presignup_hook_disposable_email_domains_content),
+    ])
+    error_message = "the domains should be passed to the presignup lambda, and the file packaged with the function"
+  }
+}
+
+# only the presignup hook reads the file, so it isn't packaged without it
+run "disposable_email_domains_without_presignup" {
+  command = plan
+
+  variables {
+    postconfirmation_hook_enabled                   = true
+    presignup_hook_disposable_email_domains_content = "file.example.org\n"
+  }
+
+  assert {
+    condition     = buildkit_artifact.hooks[0].build_args.DISPOSABLE_EMAIL_DOMAINS_ENCODED == ""
+    error_message = "the file should only be packaged with the presignup hook"
+  }
+}
+
+run "disposable_email_domains_need_hooks_v1_2" {
+  command = plan
+
+  variables {
+    hooks_version                           = "v1.1.1"
+    presignup_hook_enabled                  = true
+    presignup_hook_disposable_email_domains = ["temp.example.org"]
+  }
+
+  expect_failures = [aws_lambda_function.presignup_hook]
+}
+
+run "disposable_email_domains_file_needs_hooks_v1_2" {
+  command = plan
+
+  variables {
+    hooks_version                                   = "v1.1.1"
+    presignup_hook_enabled                          = true
+    presignup_hook_disposable_email_domains_content = "file.example.org\n"
+  }
+
+  expect_failures = [aws_lambda_function.presignup_hook]
+}
+
+run "rejects_disposable_email_domains_that_are_not_domains" {
+  command = plan
+
+  variables {
+    hooks_version                           = "v1.2.0"
+    presignup_hook_enabled                  = true
+    presignup_hook_disposable_email_domains = ["temp.example.org", "*.example.org"]
+  }
+
+  expect_failures = [var.presignup_hook_disposable_email_domains]
+}
+
+run "rejects_disposable_email_domain_lines_that_are_not_domains" {
+  command = plan
+
+  variables {
+    hooks_version                                   = "v1.2.0"
+    presignup_hook_enabled                          = true
+    presignup_hook_disposable_email_domains_content = "# a comment\nfile.example.org\nuser@example.org\n"
+  }
+
+  expect_failures = [var.presignup_hook_disposable_email_domains_content]
+}
+
+# the file reaches the build as one argument, which linux limits to 128 KiB
+run "rejects_a_disposable_email_domain_file_too_large_to_build" {
+  command = plan
+
+  variables {
+    hooks_version                                   = "v1.2.0"
+    presignup_hook_enabled                          = true
+    presignup_hook_disposable_email_domains_content = join("\n", [for i in range(1024) : format("%060d.%060d.example.org", i, i)])
+  }
+
+  expect_failures = [var.presignup_hook_disposable_email_domains_content]
+}
+
+run "rejects_top_level_disposable_email_domains" {
+  command = plan
+
+  variables {
+    hooks_version                           = "v1.2.0"
+    presignup_hook_enabled                  = true
+    presignup_hook_disposable_email_domains = ["com"]
+  }
+
+  expect_failures = [var.presignup_hook_disposable_email_domains]
 }
 
 run "rejects_unknown_architectures" {

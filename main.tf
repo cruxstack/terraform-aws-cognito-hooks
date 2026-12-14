@@ -8,6 +8,9 @@ locals {
   presignup_hook_enabled        = local.enabled && var.presignup_hook_enabled
   presignup_hook_policy_content = var.presignup_hook_policy_content
 
+  presignup_hook_disposable_email_domains_content = local.presignup_hook_enabled ? var.presignup_hook_disposable_email_domains_content : ""
+  presignup_hook_disposable_email_domains_set     = length(var.presignup_hook_disposable_email_domains) > 0 || local.presignup_hook_disposable_email_domains_content != ""
+
   postconfirmation_hook_enabled        = local.enabled && var.postconfirmation_hook_enabled
   postconfirmation_hook_policy_content = var.postconfirmation_hook_policy_content
 
@@ -22,15 +25,20 @@ locals {
   hooks_enabled = local.presignup_hook_enabled || local.postconfirmation_hook_enabled || local.preauthentication_hook_enabled
   hooks_goarch  = var.lambda_architecture == "arm64" ? "arm64" : "amd64"
 
-  presignup_hook_policy_path         = "./presignup.rego"
-  postconfirmation_hook_policy_path  = local.postconfirmation_hook_policy_content != "" ? "./postconfirmation.rego" : ""
-  preauthentication_hook_policy_path = local.preauthentication_hook_policy_content != "" ? "./preauthentication.rego" : ""
+  presignup_hook_policy_path                   = "./presignup.rego"
+  presignup_hook_disposable_email_domains_path = local.presignup_hook_disposable_email_domains_content != "" ? "./disposable-email-domains.txt" : ""
+  postconfirmation_hook_policy_path            = local.postconfirmation_hook_policy_content != "" ? "./postconfirmation.rego" : ""
+  preauthentication_hook_policy_path           = local.preauthentication_hook_policy_content != "" ? "./preauthentication.rego" : ""
 
   # major and minor version of a vX.Y.Z hooks_version; null for "latest" or
   # another git ref, which the module can't check
   hooks_version_tag = try(regex("^v(\\d+)\\.(\\d+)\\.\\d+", var.hooks_version), null)
   hooks_version_has_preauthentication = local.hooks_version_tag == null || try(
     tonumber(local.hooks_version_tag[0]) > 1 || (tonumber(local.hooks_version_tag[0]) == 1 && tonumber(local.hooks_version_tag[1]) >= 1),
+    false,
+  )
+  hooks_version_has_disposable_email_domains = local.hooks_version_tag == null || try(
+    tonumber(local.hooks_version_tag[0]) > 1 || (tonumber(local.hooks_version_tag[0]) == 1 && tonumber(local.hooks_version_tag[1]) >= 2),
     false,
   )
 
@@ -165,7 +173,7 @@ data "buildkit_context" "hooks" {
 
 # the hooks function (cruxstack/cognito-hooks-go) built at hooks_version,
 # packaged with the presignup, postconfirmation, and preauthentication
-# policies
+# policies and the presignup hook's disposable email domains
 resource "buildkit_artifact" "hooks" {
   count = local.hooks_enabled ? 1 : 0
 
@@ -182,6 +190,7 @@ resource "buildkit_artifact" "hooks" {
     PRESIGNUP_POLICY_ENCODED         = try(terraform_data.presignup_hook_policy[0].output, "")
     POSTCONFIRMATION_POLICY_ENCODED  = try(terraform_data.postconfirmation_hook_policy[0].output, "")
     PREAUTHENTICATION_POLICY_ENCODED = try(terraform_data.preauthentication_hook_policy[0].output, "")
+    DISPOSABLE_EMAIL_DOMAINS_ENCODED = base64encode(local.presignup_hook_disposable_email_domains_content)
   }
 
   triggers = {
@@ -237,10 +246,20 @@ resource "aws_lambda_function" "presignup_hook" {
       APP_EMAIL_VERIFICATION_FOR_TRIGGER_SOURCES = join(",", [for x in var.presignup_hook_email_verification_for_trigger_sources : "PreSignUp_${x}"])
       APP_EMAIL_VERIFICATION_ALLOWLIST           = join(",", var.presignup_hook_email_verification_allowlist)
       APP_SENDGRID_EMAIL_VERIFICATION_API_KEY    = var.sendgrid_email_verification_api_key
+      APP_DISPOSABLE_EMAIL_DOMAINS               = join(",", var.presignup_hook_disposable_email_domains)
+      APP_DISPOSABLE_EMAIL_DOMAINS_PATH          = local.presignup_hook_disposable_email_domains_path
     }
   }
 
   tags = module.presignup_hook_label.tags
+
+  lifecycle {
+    # cognito-hooks-go before v1.2.0 ignores the disposable email domains
+    precondition {
+      condition     = local.hooks_version_has_disposable_email_domains || !local.presignup_hook_disposable_email_domains_set
+      error_message = "presignup_hook_disposable_email_domains and presignup_hook_disposable_email_domains_content need hooks_version v1.2.0 or later of cognito-hooks-go."
+    }
+  }
 
   depends_on = [
     buildkit_artifact.hooks,

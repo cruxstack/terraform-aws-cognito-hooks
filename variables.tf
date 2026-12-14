@@ -84,6 +84,41 @@ variable "presignup_hook_email_verification_allowlist" {
   default     = []
 }
 
+variable "presignup_hook_disposable_email_domains" {
+  type        = list(string)
+  description = "Domains the presignup hook treats as disposable, with their subdomains, added to its built-in list of disposable email domains. For a few: Lambda limits a function's environment variables to 4 KB in total, so put more in presignup_hook_disposable_email_domains_content. Needs hooks_version v1.2.0 or later."
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for x in var.presignup_hook_disposable_email_domains : can(regex("^(?:[\\p{L}\\p{M}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]*[\\p{L}\\p{M}\\p{N}])?\\.)+[\\p{L}\\p{M}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]*[\\p{L}\\p{M}\\p{N}])?\\.?$", trimspace(x)))])
+    error_message = "presignup_hook_disposable_email_domains entries must be domains such as example.com, without '@' or wildcards; an entry also matches its subdomains."
+  }
+}
+
+variable "presignup_hook_disposable_email_domains_content" {
+  type        = string
+  description = "More domains for the presignup hook to treat as disposable, one per line; '#' starts a comment. The module packages them with the function, so the list can be long: up to about 96 KB, roughly 6,000 domains. Needs hooks_version v1.2.0 or later."
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition = alltrue([
+      for line in split("\n", var.presignup_hook_disposable_email_domains_content) :
+      can(regex("^(?:[\\p{L}\\p{M}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]*[\\p{L}\\p{M}\\p{N}])?\\.)+[\\p{L}\\p{M}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]*[\\p{L}\\p{M}\\p{N}])?\\.?$", trimspace(split("#", line)[0])))
+      if trimspace(split("#", line)[0]) != ""
+    ])
+    error_message = "Each line of presignup_hook_disposable_email_domains_content must be a domain such as example.com, a '#' comment, or blank."
+  }
+
+  # it reaches the build as one base64-encoded argument, and linux limits an
+  # environment variable to 128 KiB
+  validation {
+    condition     = length(base64encode(var.presignup_hook_disposable_email_domains_content)) <= 131000
+    error_message = "presignup_hook_disposable_email_domains_content must be at most about 96 KB."
+  }
+}
+
 variable "sendgrid_email_verification_api_key" {
   type        = string
   description = "SendGrid API key with Email Address Validation access. Required when presignup_hook_email_verification_enabled is true."
