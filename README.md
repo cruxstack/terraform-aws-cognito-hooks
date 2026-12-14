@@ -7,7 +7,7 @@ policies you write.
 
 | Hook                                                                                                               | What it does                                                                                       |
 | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| [PreSignUp](https://github.com/cruxstack/cognito-hooks-go/blob/v1.0.0/docs/presignup.md)                           | Allows or denies each sign-up and sets Cognito's auto-confirm and auto-verify flags. Can check the address with SendGrid first. |
+| [PreSignUp](https://github.com/cruxstack/cognito-hooks-go/blob/v1.0.0/docs/presignup.md)                           | Allows or denies each sign-up and sets Cognito's auto-confirm and auto-verify flags. Tells the policy whether the address is at a disposable email domain, and can check it with SendGrid first. |
 | [PostConfirmation](https://github.com/cruxstack/cognito-hooks-go/blob/v1.0.0/docs/postconfirmation.md)             | Replaces each newly confirmed user's password with a random one, for passwordless-only user pools. |
 | [PreAuthentication](https://github.com/cruxstack/cognito-hooks-go/blob/v1.1.0/docs/preauthentication.md)           | Runs at each sign-in and carries out the features you enable. Opt-in password rotation replaces a password set before a cutoff time with a random one, so exposed passwords stop working. |
 
@@ -20,6 +20,8 @@ every policy. Each enabled hook gets its own Lambda function and log group.
   sign-ups and set Cognito's auto-confirm and auto-verify flags
   (`signup.allow`, `signup.deny`, `user.confirm`, `email.verify`,
   `phone.verify`), with optional SendGrid email verification as policy input
+- Disposable email domain detection for the PreSignUp policy, from a
+  built-in list that you can add domains to
 - PostConfirmation hook that replaces each confirmed native user's password
   with a random one (`password.replace`), so users sign in with
   passwordless factors only, with an optional policy to keep some passwords
@@ -74,6 +76,38 @@ The policy returns a list of
 and must start with its `package` line. See the hook's
 [policy documentation](https://github.com/cruxstack/cognito-hooks-go/blob/v1.0.0/docs/policies.md)
 and [example policies](https://github.com/cruxstack/cognito-hooks-go/tree/v1.0.0/examples/policies).
+
+### Disposable email domains
+
+With `hooks_version` v1.2.0 or later, the PreSignUp policy gets
+`input.emailDomain`, which says whether the user's email domain is on the
+hook's built-in list of disposable email domains. Add a few domains with
+`presignup_hook_disposable_email_domains`, which becomes an environment
+variable (Lambda limits those to 4 KB in total), and more with
+`presignup_hook_disposable_email_domains_content`, a file of up to about
+96 KB that the module packages with the function.
+
+```hcl
+module "cognito_hooks" {
+  source  = "cruxstack/cognito-hooks/aws"
+  version = "~> 2.3"
+
+  hooks_version = "v1.2.0"
+
+  presignup_hook_enabled                          = true
+  presignup_hook_policy_content                   = file("${path.module}/presignup.rego")
+  presignup_hook_disposable_email_domains         = ["temp.example.org"]
+  presignup_hook_disposable_email_domains_content = file("${path.module}/disposable-email-domains.txt")
+}
+```
+
+The file has one domain per line, and `#` starts a comment. An entry also
+matches its subdomains. The lists only add domains: to let a listed domain
+through, add a condition to your policy. The hook's
+[documentation](https://github.com/cruxstack/cognito-hooks-go/blob/v1.2.0/docs/presignup.md#disposable-email-domains)
+covers matching, and its
+[example policy](https://github.com/cruxstack/cognito-hooks-go/blob/v1.2.0/examples/policies/presignup/disposable.rego)
+denies sign-ups at disposable domains.
 
 ### PostConfirmation
 
@@ -198,6 +232,8 @@ for more details on these variables.
 | `presignup_hook_email_verification_enabled`             | verify the address with SendGrid before the policy runs                     |     `bool`     |    `false`   |    no    |
 | `presignup_hook_email_verification_for_trigger_sources` | trigger sources to verify (`SignUp`, `AdminCreateUser`, `ExternalProvider`) | `list(string)` | `["SignUp"]` |    no    |
 | `presignup_hook_email_verification_allowlist`           | email domains treated as valid without calling SendGrid                     | `list(string)` |     `[]`     |    no    |
+| `presignup_hook_disposable_email_domains`               | domains to add to the built-in disposable email domains; needs `hooks_version` v1.2.0 or later | `list(string)` | `[]` | no |
+| `presignup_hook_disposable_email_domains_content`       | more such domains, one per line, packaged with the function (up to about 96 KB) | `string` | `""` | no |
 | `sendgrid_email_verification_api_key`                   | SendGrid API key with Email Address Validation access (sensitive)           |    `string`    |     `""`     |  with verification |
 | `postconfirmation_hook_enabled`                         | whether the PostConfirmation hook is deployed                               |     `bool`     |   `false`    |    no    |
 | `postconfirmation_hook_policy_content`                  | optional Rego policy that can exempt users                                  |    `string`    |     `""`     |    no    |
