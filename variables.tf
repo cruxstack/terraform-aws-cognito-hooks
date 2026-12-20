@@ -14,7 +14,7 @@ variable "service_log_level" {
 variable "hooks_version" {
   description = "Git tag of cruxstack/cognito-hooks-go to build for the hook Lambdas. 'latest' builds its default branch, which can include breaking changes. The preauthentication hook needs v1.1.0 or later."
   type        = string
-  default     = "v1.0.0"
+  default     = "v1.2.4"
   nullable    = false
 }
 

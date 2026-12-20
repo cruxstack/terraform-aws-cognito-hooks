@@ -8,7 +8,7 @@ FROM golang:1.27 AS base
 
 # a git tag or other ref of cognito-hooks-go; "latest" builds the default
 # branch, which can include breaking changes
-ARG APP_VERSION=v1.0.0
+ARG APP_VERSION=v1.2.4
 ARG GOARCH=arm64
 
 ENV GOOS=linux
