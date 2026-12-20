@@ -52,7 +52,7 @@ run "presignup_only" {
   assert {
     condition = alltrue([
       length(buildkit_artifact.hooks) == 1,
-      buildkit_artifact.hooks[0].build_args.APP_VERSION == "v1.0.0",
+      buildkit_artifact.hooks[0].build_args.APP_VERSION == "v1.2.4",
       buildkit_artifact.hooks[0].build_args.GOARCH == "arm64",
       terraform_data.presignup_hook_policy[0].input == base64encode(var.presignup_hook_policy_content),
       buildkit_artifact.hooks[0].build_args.POSTCONFIRMATION_POLICY_ENCODED == "",

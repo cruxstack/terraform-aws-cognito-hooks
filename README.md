@@ -85,7 +85,7 @@ This module also accepts the [`cloudposse/label/null`](https://registry.terrafor
 | `preauthentication_hook_rotate_before` | Password rotation's cutoff, an RFC 3339 timestamp that has passed, such as '2026-11-01T00:00:00Z'. A password the hooks haven't replaced since then is replaced at the user's next sign-in, so moving it later replaces every password once more. Required when password rotation is enabled. | `string` | `""` | no |
 | `preauthentication_hook_user_pool_arns` | ARNs of the user pools where password rotation may look up users and set passwords. When empty, it may do so in any user pool in the account and region. | `list(string)` | `[]` | no |
 | `preauthentication_hook_rotation_table_name` | Name of an existing DynamoDB table, in the same account and region, for password rotation's records of when the hooks replaced each password. Its partition key must be 'sub', a string. When empty, the module creates the table when password rotation is enabled. | `string` | `""` | no |
-| `hooks_version` | Git tag of cruxstack/cognito-hooks-go to build for the hook Lambdas. 'latest' builds its default branch, which can include breaking changes. The preauthentication hook needs v1.1.0 or later. | `string` | `"v1.0.0"` | no |
+| `hooks_version` | Git tag of cruxstack/cognito-hooks-go to build for the hook Lambdas. 'latest' builds its default branch, which can include breaking changes. The preauthentication hook needs v1.1.0 or later. | `string` | `"v1.2.4"` | no |
 | `lambda_architecture` | Instruction set of the hook Lambdas: 'arm64' (Graviton, lower cost) or 'x86_64'. | `string` | `"arm64"` | no |
 | `lambda_memory_size` | Memory of each hook Lambda, in MB, from 128 to 10240. Lambda allocates CPU in proportion to memory, so more memory can shorten cold starts and the time Cognito waits for a hook. | `number` | `128` | no |
 | `service_log_level` | Log level of the hook Lambdas: 'debug', 'info', 'warn', or 'error'. 'debug' logs every event, including user attributes. | `string` | `"info"` | no |
@@ -110,7 +110,7 @@ for every input.
 | [PostConfirmation](https://github.com/cruxstack/cognito-hooks-go/blob/v1.0.0/docs/postconfirmation.md) | Replaces each newly confirmed user's password with a random one, for passwordless-only user pools. |
 | [PreAuthentication](https://github.com/cruxstack/cognito-hooks-go/blob/v1.1.0/docs/preauthentication.md) | Runs at each sign-in and carries out the features you enable, such as password rotation. |
 
-`hooks_version` defaults to `v1.0.0`. The PreAuthentication hook needs v1.1.0
+`hooks_version` defaults to `v1.2.4`. The PreAuthentication hook needs v1.1.0
 or later, and disposable email domains need v1.2.0 or later. The module
 checks this at plan time for `vX.Y.Z` tags.
 
@@ -127,8 +127,6 @@ variable (Lambda limits those to 4 KB in total). Add more with
 ```hcl
 module "cognito_hooks" {
   source = "github.com/cruxstack/terraform-aws-cognito-hooks?ref=v2.x.x"
-
-  hooks_version = "v1.2.0"
 
   presignup_hook_enabled                          = true
   presignup_hook_policy_content                   = file("${path.module}/presignup.rego")
@@ -200,8 +198,6 @@ factor as PostConfirmation.
 module "cognito_hooks" {
   source = "github.com/cruxstack/terraform-aws-cognito-hooks?ref=v2.x.x"
 
-  hooks_version = "v1.1.0"
-
   preauthentication_hook_enabled                   = true
   preauthentication_hook_password_rotation_enabled = true
   preauthentication_hook_rotate_before             = "2026-11-01T00:00:00Z"
@@ -257,7 +253,7 @@ them.
 
 | v1 | v2 |
 | --- | --- |
-| `presignup_hook_version` (default `latest`) | `hooks_version` (pinned to `v1.0.0`) |
+| `presignup_hook_version` (default `latest`) | `hooks_version` (pinned to a release) |
 | `presignup_hook_force_rebuild_id` | `hooks_force_rebuild_id` |
 | `presignup_hook_debug_enabled` | removed; use `service_log_level = "debug"` |
 | `presignup_hook_email_verification_whitelist` | `presignup_hook_email_verification_allowlist` |
